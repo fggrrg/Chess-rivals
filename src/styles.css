@@ -365,7 +365,7 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgba(255,
 .progress { height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
 .progress div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.25s; }
 
-.comment { background: var(--surface); border-radius: 14px; padding: 12px 14px; }
+.comment { background: var(--surface); border-radius: 14px; padding: 12px 14px; position: sticky; top: 0; z-index: 3; box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.7); }
 .comment-head { display: flex; align-items: center; gap: 10px; }
 .comment-head > div { flex: 1; }
 .eval-chip { font-weight: 800; font-size: 13px; background: var(--surface-3); padding: 3px 8px; border-radius: 8px; font-variant-numeric: tabular-nums; }

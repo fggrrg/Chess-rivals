@@ -479,7 +479,7 @@ export function GameScreen({ nav }: { nav: Nav }) {
           </>
         ) : (
           <>
-            <button class="act primary" onClick={() => nav.go({ name: 'review', id: rec.id, autostart: true })}>
+            <button class="act primary" onClick={() => nav.replace({ name: 'review', id: rec.id, autostart: true })}>
               <Icon name="search" />
               <span>Review</span>
             </button>
@@ -524,7 +524,7 @@ export function GameScreen({ nav }: { nav: Nav }) {
               {rec.result} {TERMINATION_TEXT[rec.termination]}
             </p>
             {bubble && <p class="end-quote">“{bubble.text}”</p>}
-            <button class="btn primary big" onClick={() => nav.go({ name: 'review', id: rec.id, autostart: true })}>
+            <button class="btn primary big" onClick={() => nav.replace({ name: 'review', id: rec.id, autostart: true })}>
               Game review
             </button>
             <div class="modal-actions">

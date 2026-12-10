@@ -34,7 +34,8 @@ const TABLE: [number, Omit<BotParams, 'styleScale' | 'multipv'>][] = [
   [3000, { depth: 20, movetime: 3000, temperature: 0.05, maxLoss: 0.4, blunderRate: 0, bookPlies: 20 }],
 ];
 
-export function paramsFor(elo: number, bot: BotPersonality): BotParams {
+export function paramsFor(nominalElo: number, bot: BotPersonality): BotParams {
+  const elo = nominalElo + (bot.eloBoost ?? 0);
   let lo = TABLE[0];
   let hi = TABLE[TABLE.length - 1];
   for (let i = 0; i < TABLE.length - 1; i++) {
@@ -49,7 +50,7 @@ export function paramsFor(elo: number, bot: BotPersonality): BotParams {
   const p = lo[1];
   const q = hi[1];
   // style matters a lot at club level and fades (but never vanishes) towards super-GM
-  const styleScale = bot.styleStrength * Math.max(0.5, Math.min(1.8, 2.0 - elo / 1800));
+  const styleScale = bot.styleStrength * Math.max(0.5, Math.min(1.8, 2.0 - nominalElo / 1800));
   return {
     depth: Math.round(lerp(p.depth, q.depth)),
     movetime: Math.round(lerp(p.movetime, q.movetime)),

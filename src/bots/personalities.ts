@@ -14,6 +14,8 @@ export interface BotPersonality {
   styleStrength: number;
   /** Extra randomness on top of the Elo-based temperature. */
   chaos: number;
+  /** Internal strength bonus that compensates for risky style choices, so the slider stays honest. */
+  eloBoost?: number;
   /** Opening tag affinities for the bot's repertoire. */
   openings: Record<string, number>;
   /** 0..1, how likely the bot sticks to its book in the opening. */
@@ -111,6 +113,7 @@ export const BOTS: BotPersonality[] = [
     },
     styleStrength: 1.4,
     chaos: 0.1,
+    eloBoost: 80,
     openings: { aggressive: 4, gambit: 3, sharp: 2, solid: -0.8, quiet: -1 },
     bookLoyalty: 0.9,
     stats: { attack: 5, defense: 1, tactics: 4, strategy: 2, risk: 5 },
@@ -139,6 +142,7 @@ export const BOTS: BotPersonality[] = [
     weights: { capture: 2.4, check: 2.2, threat: 3.2, sharpness: 3.4, sacrifice: 1.5, imbalance: 1.2, trade: -0.5, retreat: -1.0, restrict: 0.5 },
     styleStrength: 1.2,
     chaos: 0.05,
+    eloBoost: 40,
     openings: { sharp: 3, dynamic: 1.5, gambit: 1.5, quiet: -1, solid: -0.5 },
     bookLoyalty: 0.85,
     stats: { attack: 4, defense: 2, tactics: 5, strategy: 2, risk: 4 },
@@ -201,6 +205,7 @@ export const BOTS: BotPersonality[] = [
     },
     styleStrength: 1.2,
     chaos: 0.05,
+    eloBoost: 50,
     openings: { dynamic: 4, sharp: 1.5, gambit: 1, quiet: -1, solid: -0.5 },
     bookLoyalty: 0.9,
     stats: { attack: 4, defense: 2, tactics: 4, strategy: 4, risk: 3 },
@@ -229,6 +234,7 @@ export const BOTS: BotPersonality[] = [
     weights: { sacrifice: 4.0, check: 1.5, kingPressure: 2.0, development: 2.0, trade: -1.5, queenTrade: -3, retreat: -1.5, approach: 1.0 },
     styleStrength: 1.4,
     chaos: 0.15,
+    eloBoost: 150,
     openings: { gambit: 8, aggressive: 2, sharp: 1, solid: -1, quiet: -1, positional: -0.9 },
     bookLoyalty: 1,
     stats: { attack: 5, defense: 1, tactics: 3, strategy: 1, risk: 5 },
@@ -313,6 +319,7 @@ export const BOTS: BotPersonality[] = [
     weights: { weird: 4.0, rim: 2.5, sharpness: 1.5, imbalance: 1.8, earlyQueen: 2.0, kingWalk: 1.0, sacrifice: 1.5, development: -0.6 },
     styleStrength: 1.5,
     chaos: 0.6,
+    eloBoost: 200,
     openings: { offbeat: 8, gambit: 1.5, quiet: -1, solid: -1, positional: -1 },
     bookLoyalty: 0.8,
     stats: { attack: 3, defense: 1, tactics: 3, strategy: 0, risk: 5 },

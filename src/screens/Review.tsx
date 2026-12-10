@@ -331,7 +331,7 @@ export function ReviewScreen({ nav, id, autostart, scratch }: { nav: Nav; id: st
 
         {analysis && tab === 'summary' ? (
           <Summary rec={rec} analysis={analysis} botAvatar={bot} />
-        ) : (
+        ) : rec.san.length === 0 ? null : (
           <MoveList rec={rec} analysis={analysis} ply={variation ? -1 : ply} onSelect={(p) => { setVariation(null); setPly(p); }} listRef={moveListRef} />
         )}
         {isScratch && n === 0 && <p class="muted center">Move pieces to explore. The engine shows the best lines.</p>}

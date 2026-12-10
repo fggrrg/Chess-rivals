@@ -19,6 +19,8 @@ export type Route =
 
 export type Nav = {
   go: (r: Route) => void;
+  /** replace the current screen (e.g. finished game -> review) */
+  replace: (r: Route) => void;
   back: () => void;
 };
 
@@ -42,6 +44,7 @@ export function App() {
         if (TABS.some((t) => t.name === r.name)) return [r];
         return [...s, r];
       }),
+    replace: (r) => setStack((s) => [...s.slice(0, -1), r]),
     back: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : [{ name: 'home' }])),
   };
 
