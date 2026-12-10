@@ -1,0 +1,14 @@
+{
+  "appId": "app.chessrivals",
+  "appName": "Chess Rivals",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#14161b"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

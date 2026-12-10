@@ -1,0 +1,35 @@
+{
+  "name": "chess-rivals",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline chess app: play bots with distinct personalities, adjustable Elo, game history and analysis",
+  "type": "module",
+  "license": "GPL-3.0",
+  "scripts": {
+    "engine": "node scripts/copy-engine.mjs",
+    "dev": "npm run engine && vite",
+    "build": "npm run engine && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "android": "npm run build && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
+    "chess.js": "^1.4.0",
+    "chessground": "^9.2.1",
+    "preact": "^11.3.0",
+    "stockfish": "^19.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
+    "@preact/preset-vite": "^2.10.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
