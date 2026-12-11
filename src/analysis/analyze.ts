@@ -252,3 +252,62 @@ function accuracyFor(reviews: MoveReview[], winsWhite: number[], color: 'w' | 'b
   const harmonic = items.length / items.reduce((a, b) => a + 1 / Math.max(b.acc, 1), 0);
   return Math.round(((weighted + harmonic) / 2) * 10) / 10;
 }
+
+const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+/** Cheap pre-filter: after this move, does the mover leave a piece (knight or bigger) en prise? */
+export function looksLikeSacrifice(fenBefore: string, uci: string): boolean {
+  const c = new Chess(fenBefore);
+  const me = c.turn();
+  const them = me === 'w' ? 'b' : 'w';
+  let mv: Move;
+  try {
+    mv = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+  } catch {
+    return false;
+  }
+  if (mv.promotion) return false;
+  for (const row of c.board()) {
+    for (const p of row) {
+      if (!p || p.color !== me || VALUE[p.type] < 3) continue;
+      const att = c.attackers(p.square, them);
+      if (!att.length) continue;
+      const minAtt = Math.min(...att.map((s) => VALUE[c.get(s)?.type ?? 'k'] || 100));
+      const defended = c.attackers(p.square, me).length > 0;
+      if (minAtt < VALUE[p.type] || !defended) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Classifies a single move right after it was played (used for the live
+ * "brilliant!" celebration). Same logic as the full review, at lower depth.
+ */
+export async function classifyLive(engine: Engine, fenBefore: string, uci: string, depth = 14): Promise<Classification | null> {
+  const c = new Chess(fenBefore);
+  const color = c.turn();
+  let move: Move;
+  try {
+    move = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+  } catch {
+    return null;
+  }
+  const before = await evaluatePosition(engine, fenBefore, depth, 1500);
+  const after = await evaluatePosition(engine, c.fen(), depth, 1500);
+  const moverWin = (e: PositionEval) => (color === 'w' ? e.winWhite : 100 - e.winWhite);
+  const winBest = moverWin(before);
+  const winAfterRaw = moverWin(after);
+  const isEngineBest = before.bestUci === uci;
+  const loss = isEngineBest ? 0 : Math.max(0, winBest - winAfterRaw);
+  return classify({
+    fenBefore,
+    move,
+    isEngineBest,
+    loss,
+    winBest,
+    winAfter: isEngineBest ? Math.max(winAfterRaw, winBest) : winAfterRaw,
+    secondWin: before.secondScore ? winProb(before.secondScore) : null,
+    replyPv: after.pvUci,
+  });
+}

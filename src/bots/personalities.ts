@@ -22,6 +22,14 @@ export interface BotPersonality {
   bookLoyalty: number;
   /** If true, the bot plays errors like an engine (noise), not like a human. */
   engineLike?: boolean;
+  /** Copies (mirrors) the opponent's last move whenever that is reasonable. */
+  mimic?: boolean;
+  /** Warns you after a blunder and offers a takeback. */
+  coach?: boolean;
+  /** Offers draws itself in quiet, balanced positions. */
+  offersDraws?: boolean;
+  /** Shown as a small tag on the card */
+  isNew?: boolean;
   /** Radar stats for the profile card (0..5) */
   stats: { attack: number; defense: number; tactics: number; strategy: number; risk: number };
   drawAcceptance: number; // 0..1
@@ -82,10 +90,12 @@ export const BOTS: BotPersonality[] = [
     },
     styleStrength: 1.2,
     chaos: 0,
+    eloBoost: 60,
     openings: { solid: 4, quiet: 2.5, positional: 1, gambit: -1, sharp: -1, aggressive: -0.9, offbeat: -1 },
     bookLoyalty: 0.95,
     stats: { attack: 1, defense: 5, tactics: 2, strategy: 3, risk: 0 },
     drawAcceptance: 0.95,
+    offersDraws: true,
     resigns: false,
     lines: {
       greet: ['Patience wins games.', "Let's keep things nice and safe.", 'Slow and steady.'],
@@ -295,6 +305,7 @@ export const BOTS: BotPersonality[] = [
     bookLoyalty: 0.9,
     stats: { attack: 1, defense: 5, tactics: 3, strategy: 3, risk: 1 },
     drawAcceptance: 0.6,
+    offersDraws: true,
     resigns: false,
     lines: {
       greet: ['Come and get me. 🦔', "I'll wait. I'm very good at waiting.", 'Spikes out!'],
@@ -338,6 +349,67 @@ export const BOTS: BotPersonality[] = [
     },
   },
   {
+    id: 'mila',
+    name: 'Coach Mila',
+    title: 'The Mentor',
+    avatar: '🧑‍🏫',
+    color: '#5ec2e8',
+    bio: 'A patient chess coach. Plays clean, principled chess and warns you when you blunder, so you can take the move back and find a better one.',
+    defaultElo: 800,
+    weights: { development: 2.5, castle: 3, centerPawn: 1.5, earlyQueen: -3, kingWalk: -3, rim: -1.5, weird: -2.5, structureDamage: -1 },
+    styleStrength: 1.0,
+    chaos: 0,
+    openings: { quiet: 2, solid: 2, positional: 1.5, offbeat: -1, gambit: -0.8 },
+    bookLoyalty: 0.95,
+    coach: true,
+    isNew: true,
+    stats: { attack: 2, defense: 3, tactics: 3, strategy: 4, risk: 1 },
+    drawAcceptance: 0.5,
+    resigns: true,
+    lines: {
+      greet: ['Hi! Take your time and check every move.', 'Remember: develop, castle, connect the rooks.', "Let's learn something today!"],
+      win: ['Good effort! Let us look at the review together.', 'You are improving. Check the review!'],
+      lose: ['Excellent! You played like a real student of the game.', 'Well done, that was a clean win.'],
+      draw: ['A draw against your coach? Not bad at all.'],
+      blunderByPlayer: ['Careful, that move has a problem. Want to take it back?', 'Hmm, look again. Something is hanging. Take it back?', 'Stop and check: what does my reply do?'],
+      sacrifice: ['Watch this idea closely.'],
+      check: ['Check. Always look at checks, captures and threats.'],
+      losingBadly: ['You are playing really well!'],
+      winningBig: ['Try to find counterplay. Never give up!'],
+    },
+  },
+  {
+    id: 'mimi',
+    name: 'Mimic Mo',
+    title: 'The Copycat',
+    avatar: '🪞',
+    color: '#e88fd0',
+    bio: 'Copies your moves. Literally. Whenever it can mirror what you just played, it will... unless that would lose too much. Can you use that against it?',
+    defaultElo: 900,
+    weights: { development: 1.0, castle: 1.5, centerPawn: 0.8 },
+    styleStrength: 0.8,
+    chaos: 0.05,
+    eloBoost: 80,
+    openings: { quiet: 1, solid: 1 },
+    bookLoyalty: 0,
+    mimic: true,
+    isNew: true,
+    stats: { attack: 3, defense: 3, tactics: 2, strategy: 1, risk: 3 },
+    drawAcceptance: 0.5,
+    resigns: false,
+    lines: {
+      greet: ['Whatever you do, I do. 🪞', 'Copy... paste.', 'Mirror, mirror on the board...'],
+      win: ['I won by copying you. Awkward!', 'Great minds think alike. Mine just a bit better.'],
+      lose: ['You broke the mirror! 🪞', 'I should have stopped copying earlier.'],
+      draw: ['A perfectly symmetrical result.'],
+      blunderByPlayer: ["I'm not copying THAT."],
+      sacrifice: ['Hm, I had to stop copying for this one.'],
+      check: ['Check! Not a copy this time.'],
+      losingBadly: ['Copying you is not working...'],
+      winningBig: ['Turns out I copy better than you play!'],
+    },
+  },
+  {
     id: 'unit7',
     name: 'Unit-7',
     title: 'The Engine',
@@ -370,6 +442,10 @@ export const BOTS: BotPersonality[] = [
 
 export function getBot(id: string) {
   return BOTS.find((b) => b.id === id) ?? BOTS[0];
+}
+
+export function findBot(id: string | null | undefined) {
+  return BOTS.find((b) => b.id === id) ?? null;
 }
 
 export function eloTier(elo: number) {

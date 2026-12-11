@@ -21,6 +21,8 @@ export interface SearchOptions {
   movetime?: number;
   multipv?: number;
   nodes?: number;
+  /** restrict the search to these UCI moves */
+  searchmoves?: string[];
   onInfo?: (lines: PvLine[]) => void;
 }
 
@@ -142,6 +144,7 @@ export class Engine {
     if (job.opts.movetime) parts.push('movetime', String(job.opts.movetime));
     if (job.opts.nodes) parts.push('nodes', String(job.opts.nodes));
     if (parts.length === 1) parts.push('depth', '12');
+    if (job.opts.searchmoves?.length) parts.push('searchmoves', ...job.opts.searchmoves);
     this.send(parts.join(' '));
   }
 

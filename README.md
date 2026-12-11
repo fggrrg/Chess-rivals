@@ -6,7 +6,7 @@ Alles läuft auf dem Handy, ohne Internet. Die Engine ist Stockfish 19 (Lite, We
 
 ## Features
 
-- **11 Bot-Persönlichkeiten**, jede mit eigenem Stil, Eröffnungsrepertoire und Sprüchen:
+- **13 Bot-Persönlichkeiten** plus ein **Custom-Bot**, jede mit eigenem Stil, Eröffnungsrepertoire und Sprüchen:
 
   | Bot | Stil |
   | --- | --- |
@@ -20,9 +20,17 @@ Alles läuft auf dem Handy, ohne Internet. Die Engine ist Stockfish 19 (Lite, We
   | Endgame Edna – *The Simplifier* | will so früh wie möglich ins Endspiel |
   | Hedgehog Hugo – *The Counterpuncher* | igelt sich ein und kontert |
   | Chaos Charlie – *The Wildcard* | unberechenbar und schräg |
+  | Coach Mila – *The Mentor* | spielt sauber, warnt dich nach einem Patzer und bietet Zurücknehmen an |
+  | Mimic Mo – *The Copycat* | spiegelt deine Züge, solange das nicht zu viel kostet |
   | Unit-7 – *The Engine* | reine Engine ohne Stil |
 
 - **Elo-Slider von 400 bis 3000** pro Bot (die Einstellung wird gespeichert).
+- **Custom-Bot**: Name, Emoji und Farbe frei wählbar, dazu Regler für Stärke, Aggression, Königssicherheit, Taktik, Positionsspiel, Abtausch, Opfer, Chaos und den Eröffnungsstil.
+- **Besiegt-Anzeige**: Jede Bot-Karte zeigt, ob du den Bot schon geschlagen hast und bei welcher Elo zuletzt dein Rekord lag (auch als 🏆-Markierung am Slider).
+- **Rivals Tower (Story-Modus)**: 20 Etagen in 5 Kapiteln, von Coach Mila (400) bis Unit-7 (2800), mit kleiner Story und bis zu 3 Sternen pro Etage.
+- **Gauntlet (Roguelike)**: zufällige Gegner, die nach jedem Sieg 100 Elo stärker werden. Du hast 3 Leben, und nach jedem Sieg wählst du einen von 3 Boni (Extraleben, Hinweise, Zurücknahme, Weiß, schwächerer Gegner, Gegner selbst wählen). Hinweise und Zurücknahmen kosten Tokens. Pro Schwierigkeitsgrad wird ein Rekord gespeichert.
+- **Brilliant-Animation**: Ein brillantes Opfer wird schon während der Partie erkannt und gefeiert, ebenso im Review.
+- **Export als .txt**: „Copy for chess.com“ kopiert die Partie als PGN, inklusive Anleitung zum Einfügen auf chess.com/analysis. „Save game as .txt“ speichert sie unter Documents/ChessRivals. Alle Partien lassen sich auf einmal exportieren (Settings).
 - **Partien werden automatisch gespeichert.** Du kannst sie nachspielen, als PGN exportieren und teilen. Eine unfertige Partie lässt sich fortsetzen.
 - **Game Review**: Jeder Zug bekommt eine Einstufung (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder). Dazu gibt es die Genauigkeit in Prozent, einen Bewertungsbalken, eine Bewertungskurve und den besten Zug als Pfeil mit Hauptvariante.
 - **Analysebrett mit Live-Engine** (Top 3 Varianten). Während des Reviews kannst du eigene Varianten ausprobieren.

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { Nav } from '../app';
 import { loadGames, type GameRecord } from '../lib/storage';
-import { getBot } from '../bots/personalities';
+import { botById, botForGame } from '../bots/custom';
 import { Avatar } from '../ui/common';
 
 function outcome(g: GameRecord): 'win' | 'loss' | 'draw' | 'none' {
@@ -52,7 +52,7 @@ export function GamesScreen({ nav }: { nav: Nav }) {
           </button>
           {botIds.map((id) => (
             <button class={filter === id ? 'active' : ''} onClick={() => setFilter(id)}>
-              {getBot(id).avatar} {getBot(id).name}
+              {botById(id).avatar} {botById(id).name}
             </button>
           ))}
           {games.some((g) => !g.botId) && (
@@ -75,7 +75,7 @@ export function GamesScreen({ nav }: { nav: Nav }) {
 
       <div class="game-list">
         {shown.map((g) => {
-          const bot = g.botId ? getBot(g.botId) : null;
+          const bot = botForGame(g);
           const o = outcome(g);
           const acc = g.analysis && g.playerColor ? g.analysis.accuracy[g.playerColor] : null;
           return (
@@ -92,6 +92,7 @@ export function GamesScreen({ nav }: { nav: Nav }) {
                   )}
                 </div>
                 <div class="gi-sub">
+                  {g.mode && <span class="mode-tag">{g.mode.kind === 'ladder' ? `🗼 Floor ${g.mode.level + 1}` : `⚔️ Round ${g.mode.round}`}</span>}
                   {g.opening ?? (g.fromInitial ? 'Unknown opening' : 'Custom position')} · {Math.ceil(g.san.length / 2)} moves
                 </div>
               </div>

@@ -11,7 +11,14 @@ function pgnDate(ts: number) {
 
 export function toPgn(g: GameRecord): string {
   const c = new Chess(g.startFen);
-  c.setHeader('Event', g.botId ? 'Chess Rivals casual game' : 'Imported game');
+  const event = !g.botId
+    ? 'Imported game'
+    : g.mode?.kind === 'ladder'
+      ? `Chess Rivals Tower, floor ${g.mode.level + 1}`
+      : g.mode?.kind === 'gauntlet'
+        ? `Chess Rivals Gauntlet, round ${g.mode.round}`
+        : 'Chess Rivals casual game';
+  c.setHeader('Event', event);
   c.setHeader('Site', 'Chess Rivals (offline)');
   c.setHeader('Date', pgnDate(g.date));
   c.setHeader('White', g.white);
@@ -26,6 +33,22 @@ export function toPgn(g: GameRecord): string {
   let pgn = c.pgn({ maxWidth: 80 });
   if (!pgn.trim().endsWith(g.result)) pgn = pgn.trim() + ' ' + g.result;
   return pgn;
+}
+
+/** File name for a text export, e.g. "2026-12-11 You vs Blaze (1400).txt" */
+export function exportFileName(g: GameRecord, ext = 'txt') {
+  const d = new Date(g.date);
+  const p = (n: number) => String(n).padStart(2, '0');
+  const date = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const clean = (s: string) => s.replace(/[^\w ()+-]/g, '').trim();
+  return `${date} ${clean(g.white)} vs ${clean(g.black)}.${ext}`;
+}
+
+export function allGamesText(games: GameRecord[]) {
+  return games
+    .filter((g) => g.uci.length > 0)
+    .map((g) => toPgn(g))
+    .join('\n\n');
 }
 
 export interface ParsedImport {

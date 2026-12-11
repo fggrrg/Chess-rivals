@@ -47,6 +47,35 @@ export async function shareText(title: string, text: string, filename: string) {
   }
 }
 
+/**
+ * Saves a plain text file. On Android it goes to Documents/ChessRivals; if that
+ * fails, the share sheet opens instead. Returns a short description of where it went.
+ */
+export async function saveTextFile(filename: string, text: string): Promise<string> {
+  if (isNative) {
+    try {
+      await Filesystem.writeFile({ path: `ChessRivals/${filename}`, data: text, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
+      return `Saved to Documents/ChessRivals/${filename}`;
+    } catch {
+      try {
+        const res = await Filesystem.writeFile({ path: filename, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+        await Share.share({ title: filename, files: [res.uri], dialogTitle: 'Save or share' });
+        return 'Shared';
+      } catch {
+        await copyText(text);
+        return 'Copied to clipboard';
+      }
+    }
+  }
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  return 'Downloaded';
+}
+
 export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);

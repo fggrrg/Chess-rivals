@@ -5,6 +5,8 @@ import { GamesScreen } from './screens/Games';
 import { ReviewScreen } from './screens/Review';
 import { AnalyzeScreen } from './screens/Analyze';
 import { SettingsScreen } from './screens/Settings';
+import { LadderScreen } from './screens/Ladder';
+import { GauntletScreen } from './screens/Gauntlet';
 import { Icon } from './ui/common';
 import { onBackButton } from './lib/platform';
 import type { GameRecord } from './lib/storage';
@@ -15,7 +17,9 @@ export type Route =
   | { name: 'games' }
   | { name: 'review'; id: string; autostart?: boolean; scratch?: GameRecord }
   | { name: 'analyze' }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'ladder' }
+  | { name: 'gauntlet' };
 
 export type Nav = {
   go: (r: Route) => void;
@@ -83,6 +87,8 @@ export function App() {
         {route.name === 'review' && <ReviewScreen key={route.id} nav={nav} id={route.id} autostart={route.autostart} scratch={route.scratch} />}
         {route.name === 'analyze' && <AnalyzeScreen nav={nav} />}
         {route.name === 'settings' && <SettingsScreen />}
+        {route.name === 'ladder' && <LadderScreen nav={nav} />}
+        {route.name === 'gauntlet' && <GauntletScreen nav={nav} />}
       </main>
       {showTabs && (
         <nav class="tabbar">

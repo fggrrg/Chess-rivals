@@ -6,14 +6,27 @@ import type { Nav } from '../app';
 import { Board } from '../ui/Board';
 import { Avatar, Icon, Modal } from '../ui/common';
 import { getBot, type BotPersonality } from '../bots/personalities';
+import { botForGame } from '../bots/custom';
 import { acceptsDraw, chooseMove, type BotDecision } from '../bots/brain';
+import { classifyLive, looksLikeSacrifice } from '../analysis/analyze';
+import { isBookSequence } from '../bots/openings';
+import { BrilliantBurst } from '../ui/Brilliant';
+import { onGameFinished, type Outcome } from '../modes/progress';
+import { LEVELS, CHAPTERS, STAR_RULES } from '../modes/ladder';
+import { loadRun, spendToken, type GauntletRun } from '../modes/gauntlet';
+import { createGame, startGame } from '../lib/newGame';
+import { Stars } from './Ladder';
+import { Hearts } from './Gauntlet';
 import { CancelledError, getAnalysisEngine, getPlayEngine } from '../engine/stockfish';
 import { winProb } from '../engine/score';
-import { loadCurrent, saveCurrent, saveGame, newId, type GameRecord, type Result, type Termination } from '../lib/storage';
+import { loadCurrent, saveCurrent, saveGame, newId, loadBeaten, type GameRecord, type Result, type Termination } from '../lib/storage';
 import { useSettings } from '../lib/settings';
 import { play } from '../lib/sound';
 import { tap } from '../lib/platform';
 import { openingName } from '../bots/openings';
+
+type BubbleAction = { label: string; primary?: boolean; run: () => void };
+type Bubble = { text: string; id: number; actions?: BubbleAction[] };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
@@ -93,7 +106,13 @@ export function GameScreen({ nav }: { nav: Nav }) {
     setRecState(r);
   };
   const [thinking, setThinking] = useState(false);
-  const [bubble, setBubble] = useState<{ text: string; id: number } | null>(null);
+  const [bubble, setBubble] = useState<Bubble | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [burst, setBurst] = useState<{ square: string; id: number } | null>(null);
+  const [run, setRun] = useState<GauntletRun | null>(() => (rec?.mode?.kind === 'gauntlet' ? loadRun() : null));
+  const hold = useRef<{ decision: BotDecision; ply: number } | null>(null);
+  const brilliantCheck = useRef<Promise<boolean> | null>(null);
+  const lastDrawOffer = useRef(-100);
   const [hint, setHint] = useState<DrawShape[] | null>(null);
   const [viewPly, setViewPly] = useState<number | null>(null);
   const [flipped, setFlipped] = useState(false);
@@ -105,14 +124,24 @@ export function GameScreen({ nav }: { nav: Nav }) {
   const said = useRef<Set<string>>(new Set());
   const lastBotWin = useRef<number | null>(null);
   const moveListRef = useRef<HTMLDivElement>(null);
+  const takebackRef = useRef<() => void>(() => {});
+  const releaseRef = useRef<() => void>(() => {});
 
-  const bot: BotPersonality | null = rec?.botId ? getBot(rec.botId) : null;
+  const bot: BotPersonality | null = useMemo(() => (rec ? botForGame(rec) : null), [rec?.id]);
+  const gauntlet = rec?.mode?.kind === 'gauntlet' ? rec.mode : null;
+  const ladder = rec?.mode?.kind === 'ladder' ? rec.mode : null;
   const chess = useMemo(() => (rec ? replay(rec) : new Chess()), [rec?.id, rec?.uci.length]);
 
-  const say = (text: string) => {
-    const id = Date.now();
-    setBubble({ text, id });
-    setTimeout(() => setBubble((b) => (b && b.id === id ? null : b)), 4200);
+  const say = (text: string, actions?: BubbleAction[], ms = actions ? 15000 : 4200) => {
+    const id = Date.now() + Math.random();
+    setBubble({ text, id, actions });
+    setTimeout(() => setBubble((b) => (b && b.id === id ? null : b)), ms);
+  };
+
+  const celebrate = (square: string) => {
+    setBurst({ square, id: Date.now() });
+    play('brilliant');
+    tap(true);
   };
 
   // greet + engine warm up
@@ -137,10 +166,14 @@ export function GameScreen({ nav }: { nav: Nav }) {
 
   const finalize = (r: GameRecord, result: Result, termination: Termination) => {
     const done: GameRecord = { ...r, result, termination, opening: r.fromInitial ? openingName(r.san) : r.opening, date: r.date || Date.now() };
+    hold.current = null;
     setRec(done);
     saveGame(done);
     saveCurrent(null);
-    play('end');
+    const out = onGameFinished(done);
+    setOutcome(out);
+    if (out.gauntlet) setRun(out.gauntlet);
+    play(out.won ? 'victory' : result === '1/2-1/2' ? 'end' : 'defeat');
     tap(true);
     if (bot) {
       const { kind } = resultText(done);
@@ -183,11 +216,28 @@ export function GameScreen({ nav }: { nav: Nav }) {
     const started = Date.now();
     (async () => {
       try {
-        const decision: BotDecision = await chooseMove(getPlayEngine(), chess.fen(), r.fromInitial ? r.san : null, bot, r.elo ?? 1200);
+        const decision: BotDecision = await chooseMove(getPlayEngine(), chess.fen(), r.fromInitial ? r.san : null, bot, r.elo ?? 1200, {
+          lastOpponentUci: r.uci.length ? r.uci[r.uci.length - 1] : null,
+        });
         const minDelay = decision.source === 'book' ? 350 + Math.random() * 450 : 450 + Math.random() * 600;
         await sleep(Math.max(0, minDelay - (Date.now() - started)));
+        if (brilliantCheck.current) {
+          const wasBrilliant = await Promise.race([brilliantCheck.current, sleep(5000).then(() => false)]);
+          brilliantCheck.current = null;
+          if (wasBrilliant) await sleep(1800);
+        }
         if (gen.current !== myGen) return;
         const cur = recRef.current!;
+
+        // Coach: hold the reply and offer a takeback after a blunder
+        if (bot.coach && decision.winBefore !== null && prevWin.current !== null && decision.winBefore - prevWin.current >= 18 && decision.winBefore >= 30) {
+          hold.current = { decision, ply: cur.uci.length };
+          say(pick(bot.lines.blunderByPlayer), [
+            { label: 'Take back', primary: true, run: () => takebackRef.current() },
+            { label: 'Play on', run: () => releaseRef.current() },
+          ], 120000);
+          return;
+        }
 
         // personality reactions + resignation
         const w = decision.winBefore;
@@ -204,7 +254,13 @@ export function GameScreen({ nav }: { nav: Nav }) {
         const next = applyMove(cur, decision.uci);
         if (!next || next.result !== '*') return;
         if (w !== null) {
-          if (prevWin.current !== null && w - prevWin.current >= 25 && Math.random() < 0.7) say(pick(bot.lines.blunderByPlayer));
+          if (bot.offersDraws && next.uci.length >= 40 && Math.abs(w - 50) <= 7 && next.uci.length - lastDrawOffer.current >= 20 && Math.random() < 0.12) {
+            lastDrawOffer.current = next.uci.length;
+            say(pick(['Shall we call it a draw?', 'I think this is a draw. Agreed?', 'Nobody is winning this. Draw?']), [
+              { label: 'Accept draw', primary: true, run: () => { setBubble(null); finalize(recRef.current!, '1/2-1/2', 'agreement'); } },
+              { label: 'Decline', run: () => setBubble(null) },
+            ]);
+          } else if (prevWin.current !== null && w - prevWin.current >= 25 && Math.random() < 0.7) say(pick(bot.lines.blunderByPlayer));
           else if (w >= 92 && !said.current.has('win')) {
             said.current.add('win');
             say(pick(bot.lines.winningBig));
@@ -241,18 +297,40 @@ export function GameScreen({ nav }: { nav: Nav }) {
   const lastUci = shownPly > 0 ? rec.uci[shownPly - 1] : null;
   const orientation = (playerColor === 'w') !== flipped ? 'white' : 'black';
   const isPlayerTurn = chess.turn() === playerColor && rec.result === '*';
+  const canUndo = gauntlet ? (run?.takebacks ?? 0) > 0 : settings.allowTakebacks || !!bot.coach;
+  const canHint = gauntlet ? (run?.hints ?? 0) > 0 : settings.allowHints;
+  const showUndo = gauntlet ? true : settings.allowTakebacks || !!bot.coach;
+  const showHint = gauntlet ? true : settings.allowHints;
   const mat = materialInfo(shownChess);
 
   const onMove = (from: string, to: string, promotion?: string) => {
     if (!isPlayerTurn || thinking || !live) return;
     setHint(null);
     tap();
-    const r = applyMove(rec, from + to + (promotion ?? ''));
-    if (!r) play('illegal');
+    const fenBefore = chess.fen();
+    const u = from + to + (promotion ?? '');
+    const r = applyMove(rec, u);
+    if (!r) {
+      play('illegal');
+      return;
+    }
+    if (looksLikeSacrifice(fenBefore, u) && !(r.fromInitial && isBookSequence(r.san))) {
+      const gameId = r.id;
+      brilliantCheck.current = classifyLive(getAnalysisEngine(), fenBefore, u)
+        .then((cls) => {
+          if (cls === 'brilliant' && recRef.current?.id === gameId) {
+            celebrate(u.slice(2, 4));
+            return true;
+          }
+          return false;
+        })
+        .catch(() => false);
+    }
   };
 
-  const takeback = () => {
-    if (!settings.allowTakebacks || rec.result !== '*') return;
+  const takeback = (force = false) => {
+    if (rec.result !== '*') return;
+    if (!force && !canUndo) return;
     let target = -1;
     for (let i = rec.uci.length - 1; i >= 0; i--) {
       if (moverAt(rec, i) === playerColor) {
@@ -261,6 +339,14 @@ export function GameScreen({ nav }: { nav: Nav }) {
       }
     }
     if (target < 0) return;
+    if (gauntlet && !force) {
+      const nr = run && spendToken(run, 'takebacks');
+      if (!nr) return;
+      setRun(nr);
+    }
+    hold.current = null;
+    setBubble(null);
+    brilliantCheck.current = null;
     gen.current++;
     getPlayEngine().stop();
     setThinking(false);
@@ -271,9 +357,24 @@ export function GameScreen({ nav }: { nav: Nav }) {
     saveCurrent(next);
     tap();
   };
+  takebackRef.current = () => takeback(true);
+  releaseRef.current = () => {
+    const h = hold.current;
+    hold.current = null;
+    setBubble(null);
+    const cur = recRef.current;
+    if (!h || !cur || cur.uci.length !== h.ply || cur.result !== '*') return;
+    prevWin.current = h.decision.winBefore;
+    applyMove(cur, h.decision.uci);
+  };
 
   const askHint = async () => {
-    if (!isPlayerTurn || thinking) return;
+    if (!isPlayerTurn || thinking || !canHint) return;
+    if (gauntlet) {
+      const nr = run && spendToken(run, 'hints');
+      if (!nr) return;
+      setRun(nr);
+    }
     tap();
     const fen = chess.fen();
     try {
@@ -316,7 +417,33 @@ export function GameScreen({ nav }: { nav: Nav }) {
     finalize(rec, playerColor === 'w' ? '0-1' : '1-0', 'resignation');
   };
 
+  const restartWith = (r: GameRecord) => {
+    startGame(r);
+    setShowEnd(false);
+    setOutcome(null);
+    setViewPly(null);
+    prevWin.current = null;
+    lastBotWin.current = null;
+    lowCount.current = 0;
+    lastDrawOffer.current = -100;
+    said.current.clear();
+    hold.current = null;
+    setRec(r);
+    getPlayEngine().newGame();
+    play('start');
+    const b = botForGame(r);
+    if (b) setTimeout(() => say(pick(b.lines.greet)), 250);
+  };
+
+  const playLevel = (level: number) => {
+    const lv = LEVELS[level];
+    const b = getBot(lv.botId);
+    restartWith(createGame({ botId: b.id, botName: b.name, elo: lv.elo, color: lv.color, mode: { kind: 'ladder', level } }));
+  };
+
   const rematch = () => {
+    if (ladder) return playLevel(ladder.level);
+    if (gauntlet) return;
     const pc: 'w' | 'b' = playerColor === 'w' ? 'b' : 'w';
     const botName = `${bot.name} (${rec.elo})`;
     const r: GameRecord = {
@@ -335,17 +462,7 @@ export function GameScreen({ nav }: { nav: Nav }) {
       takebacks: 0,
       analysis: undefined,
     };
-    saveCurrent(r);
-    setShowEnd(false);
-    setViewPly(null);
-    prevWin.current = null;
-    lastBotWin.current = null;
-    lowCount.current = 0;
-    said.current.clear();
-    setRec(r);
-    getPlayEngine().newGame();
-    play('start');
-    setTimeout(() => say(pick(bot.lines.greet)), 250);
+    restartWith(r);
   };
 
   const shapes: DrawShape[] = live && hint ? hint : [];
@@ -385,8 +502,17 @@ export function GameScreen({ nav }: { nav: Nav }) {
         </div>
       )}
       {bubble && (
-        <div class={`bubble ${topIsBot ? 'below' : 'above'}`} key={bubble.id}>
+        <div class={`bubble ${topIsBot ? 'below' : 'above'} ${bubble.actions ? 'has-actions' : ''}`} key={bubble.id}>
           {bubble.text}
+          {bubble.actions && (
+            <div class="bubble-actions">
+              {bubble.actions.map((a) => (
+                <button class={`bubble-btn ${a.primary ? 'primary' : ''}`} onClick={() => { tap(); a.run(); }}>
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -414,7 +540,9 @@ export function GameScreen({ nav }: { nav: Nav }) {
           <Icon name="back" />
         </button>
         <div class="topbar-title">
-          <span>{rec.opening ?? 'Casual game'}</span>
+          <span>{ladder ? `Tower · Floor ${ladder.level + 1}` : gauntlet ? `Gauntlet · Round ${gauntlet.round}` : rec.opening ?? 'Casual game'}</span>
+          {(ladder || gauntlet) && rec.opening && <small>{rec.opening}</small>}
+          {gauntlet && run && <Hearts lives={run.lives} max={3} />}
         </div>
         <button class="icon-btn" onClick={() => setFlipped((f) => !f)} aria-label="Flip board">
           <Icon name="flip" />
@@ -433,11 +561,12 @@ export function GameScreen({ nav }: { nav: Nav }) {
           showLegal={settings.showLegal}
           autoQueen={settings.autoQueen}
           onMove={onMove}
+          overlay={burst ? <BrilliantBurst key={burst.id} square={burst.square} orientation={orientation} onDone={() => setBurst(null)} /> : null}
         />
         {topIsBot ? youRow : botRow}
 
         <div class="move-strip" ref={moveListRef}>
-          {rec.san.length === 0 && <span class="muted">{isPlayerTurn ? 'Your move' : `${bot.name} is thinking…`}</span>}
+          {rec.san.length === 0 && rec.result === '*' && <span class="muted">{isPlayerTurn ? 'Your move' : `${bot.name} is thinking…`}</span>}
           {rec.san.map((s, i) => {
             const isWhiteMove = (i % 2 === 0) === (t0 === 'w');
             const no = startMoveNo + Math.floor((i + (t0 === 'w' ? 0 : 1)) / 2);
@@ -456,16 +585,16 @@ export function GameScreen({ nav }: { nav: Nav }) {
       <div class="actions">
         {rec.result === '*' ? (
           <>
-            {settings.allowHints && (
-              <button class="act" onClick={askHint} disabled={!isPlayerTurn || thinking || !live}>
+            {showHint && (
+              <button class="act" onClick={askHint} disabled={!isPlayerTurn || thinking || !live || !canHint}>
                 <Icon name="bulb" />
-                <span>Hint</span>
+                <span>Hint{gauntlet ? ` ·${run?.hints ?? 0}` : ''}</span>
               </button>
             )}
-            {settings.allowTakebacks && (
-              <button class="act" onClick={takeback} disabled={rec.uci.length === 0}>
+            {showUndo && (
+              <button class="act" onClick={() => takeback()} disabled={rec.uci.length === 0 || !canUndo}>
                 <Icon name="undo" />
-                <span>Undo</span>
+                <span>Undo{gauntlet ? ` ·${run?.takebacks ?? 0}` : ''}</span>
               </button>
             )}
             <button class="act" onClick={() => setConfirm('draw')} disabled={rec.uci.length < 2}>
@@ -483,14 +612,23 @@ export function GameScreen({ nav }: { nav: Nav }) {
               <Icon name="search" />
               <span>Review</span>
             </button>
-            <button class="act" onClick={rematch}>
-              <Icon name="undo" />
-              <span>Rematch</span>
-            </button>
-            <button class="act" onClick={() => nav.go({ name: 'home' })}>
-              <Icon name="play" />
-              <span>New bot</span>
-            </button>
+            {gauntlet ? (
+              <button class="act" onClick={() => nav.replace({ name: 'gauntlet' })}>
+                <Icon name="play" />
+                <span>Gauntlet</span>
+              </button>
+            ) : (
+              <>
+                <button class="act" onClick={rematch}>
+                  <Icon name="undo" />
+                  <span>{ladder ? 'Retry' : 'Rematch'}</span>
+                </button>
+                <button class="act" onClick={() => (ladder ? nav.replace({ name: 'ladder' }) : nav.go({ name: 'home' }))}>
+                  <Icon name="play" />
+                  <span>{ladder ? 'Tower' : 'New bot'}</span>
+                </button>
+              </>
+            )}
           </>
         )}
         <button class="act" onClick={() => setViewPly(Math.max(0, shownPly - 1))} disabled={shownPly === 0}>
@@ -518,22 +656,70 @@ export function GameScreen({ nav }: { nav: Nav }) {
       {showEnd && res && (
         <Modal onClose={() => setShowEnd(false)}>
           <div class={`end-card ${res.kind}`}>
-            <Avatar bot={bot} size={64} />
-            <h2>{res.title}</h2>
+            <div class="end-avatar">
+              <Avatar bot={bot} size={64} />
+              {res.kind === 'win' && <span class="end-crown">👑</span>}
+            </div>
+            <h2>{ladder && res.kind === 'win' ? `Floor ${ladder.level + 1} cleared!` : res.title}</h2>
             <p class="muted">
               {rec.result} {TERMINATION_TEXT[rec.termination]}
             </p>
-            {bubble && <p class="end-quote">“{bubble.text}”</p>}
-            <button class="btn primary big" onClick={() => nav.replace({ name: 'review', id: rec.id, autostart: true })}>
-              Game review
-            </button>
+            {outcome?.ladder && outcome.won && (
+              <div class="end-stars">
+                <Stars n={outcome.ladder.stars} size={30} />
+                <small>{STAR_RULES[outcome.ladder.stars - 1]}{outcome.ladder.stars < 3 ? ` · next: ${STAR_RULES[outcome.ladder.stars].toLowerCase()}` : ''}</small>
+              </div>
+            )}
+            {outcome?.newRecord && (
+              <div class="record-banner">
+                🏆 {loadBeaten()[rec.botId!]?.wins === 1 ? `First win against ${bot.name}!` : `New record vs ${bot.name}: ${rec.elo}!`}
+              </div>
+            )}
+            {outcome?.gauntlet && (
+              <div class="end-run">
+                <Hearts lives={outcome.gauntlet.lives} max={3} />
+                <span>
+                  {outcome.gauntlet.over
+                    ? `Run over · ${outcome.gauntlet.history.filter((h) => h.result === 'w').length} wins`
+                    : res.kind === 'win'
+                      ? 'Choose a boon for your next fight'
+                      : res.kind === 'lose'
+                        ? 'You lost a life'
+                        : 'A draw costs nothing'}
+                </span>
+              </div>
+            )}
+            {bubble && !bubble.actions && <p class="end-quote">“{bubble.text}”</p>}
+            {gauntlet ? (
+              <button class="btn primary big" onClick={() => nav.replace({ name: 'gauntlet' })}>
+                {outcome?.gauntlet?.over ? 'See results' : res.kind === 'win' ? 'Choose boon' : 'Continue run'}
+              </button>
+            ) : ladder && res.kind === 'win' && ladder.level < LEVELS.length - 1 ? (
+              <button class="btn primary big" onClick={() => playLevel(ladder.level + 1)}>
+                Next floor: {getBot(LEVELS[ladder.level + 1].botId).name}
+                {LEVELS[ladder.level + 1].chapter !== LEVELS[ladder.level].chapter ? ` · ${CHAPTERS[LEVELS[ladder.level + 1].chapter].place}` : ''}
+              </button>
+            ) : (
+              <button class="btn primary big" onClick={() => nav.replace({ name: 'review', id: rec.id, autostart: true })}>
+                Game review
+              </button>
+            )}
             <div class="modal-actions">
-              <button class="btn" onClick={rematch}>
-                Rematch
-              </button>
-              <button class="btn" onClick={() => nav.go({ name: 'home' })}>
-                New opponent
-              </button>
+              {(gauntlet || (ladder && res.kind === 'win' && ladder.level < LEVELS.length - 1)) && (
+                <button class="btn" onClick={() => nav.replace({ name: 'review', id: rec.id, autostart: true })}>
+                  Review
+                </button>
+              )}
+              {!gauntlet && (
+                <button class="btn" onClick={rematch}>
+                  {ladder ? 'Retry' : 'Rematch'}
+                </button>
+              )}
+              {!gauntlet && (
+                <button class="btn" onClick={() => (ladder ? nav.replace({ name: 'ladder' }) : nav.go({ name: 'home' }))}>
+                  {ladder ? 'Tower' : 'New opponent'}
+                </button>
+              )}
             </div>
           </div>
         </Modal>

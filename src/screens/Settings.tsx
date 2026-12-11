@@ -1,8 +1,8 @@
 import { BOARD_THEMES, updateSettings, useSettings } from '../lib/settings';
 import { Toggle } from '../ui/common';
 import { clearGames, loadGames } from '../lib/storage';
-import { toPgn } from '../lib/pgn';
-import { shareText } from '../lib/platform';
+import { allGamesText, toPgn } from '../lib/pgn';
+import { saveTextFile, shareText } from '../lib/platform';
 
 export function SettingsScreen() {
   const s = useSettings();
@@ -14,6 +14,17 @@ export function SettingsScreen() {
       return;
     }
     shareText('Export all games', games.map(toPgn).join('\n\n'), 'chess-rivals-games.pgn');
+  };
+
+  const exportTxt = async () => {
+    const games = loadGames().filter((g) => g.san.length > 0);
+    if (!games.length) {
+      alert('No games to export yet.');
+      return;
+    }
+    const d = new Date();
+    const name = `chess-rivals-games-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.txt`;
+    alert(await saveTextFile(name, allGamesText(games) + '\n'));
   };
 
   const wipe = () => {
@@ -70,9 +81,13 @@ export function SettingsScreen() {
 
       <section class="card">
         <h3>Data</h3>
-        <button class="btn" onClick={exportAll}>
-          Export all games (PGN)
+        <button class="btn" onClick={exportTxt}>
+          Save all games as .txt
         </button>
+        <button class="btn" onClick={exportAll}>
+          Share all games (PGN)
+        </button>
+        <p class="muted small">Single games: open the game, tap ⋯ and choose “Copy for chess.com” or “Save game as .txt”.</p>
         <button class="btn danger-outline" onClick={wipe}>
           Delete all games
         </button>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
@@ -17,6 +18,8 @@ export interface BoardProps {
   showLegal?: boolean;
   autoQueen?: boolean;
   onMove?: (from: string, to: string, promotion?: string) => void;
+  /** drawn on top of the board (e.g. celebrations) */
+  overlay?: ComponentChildren;
 }
 
 function destsFor(fen: string): Map<Key, Key[]> {
@@ -106,6 +109,7 @@ export function Board(props: BoardProps) {
   return (
     <div class="board-wrap">
       <div ref={el} class="cg-host" />
+      {props.overlay}
       {promo && (
         <div class="promo-overlay" onClick={() => pickPromo(null)}>
           <div class="promo-box" onClick={(e) => e.stopPropagation()}>

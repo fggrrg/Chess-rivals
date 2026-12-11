@@ -3,7 +3,7 @@
 // "human" decision coloured by the bot's personality and Elo setting.
 
 import { Chess, type Move } from 'chess.js';
-import type { Engine, PvLine } from '../engine/stockfish';
+import { CancelledError, type Engine, type PvLine } from '../engine/stockfish';
 import { winProb } from '../engine/score';
 import { bookCandidates } from './openings';
 import { extractFeatures, styleBonus, PIECE_VALUE, type Features } from './features';
@@ -50,7 +50,7 @@ export function paramsFor(nominalElo: number, bot: BotPersonality): BotParams {
   const p = lo[1];
   const q = hi[1];
   // style matters a lot at club level and fades (but never vanishes) towards super-GM
-  const styleScale = bot.styleStrength * Math.max(0.5, Math.min(1.8, 2.0 - nominalElo / 1800));
+  const styleScale = bot.styleStrength * Math.max(0.65, Math.min(2.0, 2.15 - nominalElo / 1800));
   return {
     depth: Math.round(lerp(p.depth, q.depth)),
     movetime: Math.round(lerp(p.movetime, q.movetime)),
@@ -113,6 +113,7 @@ export async function chooseMove(
   historySan: string[] | null,
   bot: BotPersonality,
   elo: number,
+  opts: { lastOpponentUci?: string | null } = {},
 ): Promise<BotDecision> {
   const params = paramsFor(elo, bot);
   const chess = new Chess(fen);
@@ -154,6 +155,26 @@ export async function chooseMove(
     return finish(chess, best.pv[0], 'engine', cands[0].feat, bestWin);
   }
 
+  // Copycat: mirror the opponent's last move if that is not too costly
+  if (bot.mimic && opts.lastOpponentUci && Math.random() < 0.92) {
+    const mirror = mirrorUci(opts.lastOpponentUci);
+    if (legal.some((m) => uciOf(m) === mirror)) {
+      let win = cands.find((c) => c.uci === mirror)?.win;
+      if (win === undefined) {
+        try {
+          const r = await engine.search(fen, { depth: params.depth, movetime: params.movetime, multipv: 1, searchmoves: [mirror] });
+          const l = r.lines.find((x) => x.pv[0] === mirror) ?? r.lines[0];
+          if (l && l.pv[0] === mirror) win = winProb(l.score);
+        } catch (e) {
+          if (e instanceof CancelledError) throw e;
+        }
+      }
+      if (win !== undefined && bestWin - win <= Math.min(12, params.maxLoss * 0.6 + 3)) {
+        return finish(chess, mirror, 'engine', extractFeatures(fen, mirror), bestWin);
+      }
+    }
+  }
+
   // 3) Human-like error: choose by "how the move looks", not by calculation
   if (Math.random() < params.blunderRate) {
     // Weak players hang pieces; strong players "only" misjudge between candidate moves.
@@ -164,7 +185,7 @@ export async function chooseMove(
   }
 
   // 4) Personality-weighted choice among reasonable candidates
-  const slack = params.maxLoss + Math.max(0, ...cands.map((c) => c.bonus * params.styleScale)) * 0.5;
+  const slack = params.maxLoss + Math.max(0, ...cands.map((c) => c.bonus * params.styleScale)) * 0.6;
   const pool = cands.filter((c, i) => i === 0 || c.loss <= slack);
   const noise = bot.chaos * 4;
   const choice = sampleSoftmax(
@@ -173,6 +194,12 @@ export async function chooseMove(
     params.temperature,
   );
   return finish(chess, choice.uci, 'engine', choice.feat, bestWin);
+}
+
+/** e2e4 -> e7e5 (same file, mirrored rank) */
+export function mirrorUci(uci: string) {
+  const fl = (sq: string) => sq[0] + String(9 - parseInt(sq[1], 10));
+  return fl(uci.slice(0, 2)) + fl(uci.slice(2, 4)) + (uci[4] ?? '');
 }
 
 function finish(chess: Chess, uci: string, source: BotDecision['source'], features: Features, winBefore: number): BotDecision {

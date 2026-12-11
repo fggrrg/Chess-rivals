@@ -1,6 +1,7 @@
 // Local persistence (WebView localStorage, kept on the device).
 
 import type { GameAnalysis } from '../analysis/analyze';
+import type { CustomBotConfig } from '../bots/custom';
 
 export type Result = '1-0' | '0-1' | '1/2-1/2' | '*';
 export type Termination =
@@ -14,6 +15,10 @@ export type Termination =
   | 'abandoned'
   | 'imported'
   | 'ongoing';
+
+export type GameMode =
+  | { kind: 'ladder'; level: number }
+  | { kind: 'gauntlet'; runId: string; round: number };
 
 export interface GameRecord {
   id: string;
@@ -33,6 +38,10 @@ export interface GameRecord {
   hintsUsed: number;
   takebacks: number;
   analysis?: GameAnalysis;
+  /** story ladder / gauntlet game */
+  mode?: GameMode;
+  /** snapshot of the custom bot's settings (botId 'custom') */
+  custom?: CustomBotConfig;
 }
 
 export interface Settings {
@@ -66,7 +75,7 @@ const K_BOTELO = 'cr.botelo.v1';
 const K_LASTBOT = 'cr.lastbot.v1';
 const MAX_GAMES = 400;
 
-function read<T>(key: string, fallback: T): T {
+export function read<T>(key: string, fallback: T): T {
   try {
     const s = localStorage.getItem(key);
     return s ? (JSON.parse(s) as T) : fallback;
@@ -74,7 +83,7 @@ function read<T>(key: string, fallback: T): T {
     return fallback;
   }
 }
-function write(key: string, value: unknown) {
+export function write(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (e) {
@@ -138,6 +147,59 @@ export function saveLastBot(id: string) {
 
 export function newId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+export function playerWon(g: Pick<GameRecord, 'result' | 'playerColor'>) {
+  return !!g.playerColor && (g.result === '1-0' || g.result === '0-1') && (g.result === '1-0') === (g.playerColor === 'w');
+}
+
+// ---- "beaten" records: highest Elo at which you beat each bot ----
+export interface BeatenEntry {
+  elo: number; // best (highest) Elo beaten
+  date: number;
+  wins: number;
+}
+const K_BEATEN = 'cr.beaten.v1';
+
+export function loadBeaten(): Record<string, BeatenEntry> {
+  const stored = read<Record<string, BeatenEntry> | null>(K_BEATEN, null);
+  if (stored) return stored;
+  // first run: build from the saved games
+  const m: Record<string, BeatenEntry> = {};
+  for (const g of loadGames()) {
+    if (!g.botId || !playerWon(g) || g.elo == null) continue;
+    const e = m[g.botId];
+    if (!e) m[g.botId] = { elo: g.elo, date: g.date, wins: 1 };
+    else {
+      e.wins++;
+      if (g.elo > e.elo) {
+        e.elo = g.elo;
+        e.date = g.date;
+      }
+    }
+  }
+  write(K_BEATEN, m);
+  return m;
+}
+
+/** Registers a win; returns true when it is a new record for that bot. */
+export function recordWin(botId: string, elo: number): boolean {
+  const m = loadBeaten();
+  const e = m[botId];
+  let record = false;
+  if (!e) {
+    m[botId] = { elo, date: Date.now(), wins: 1 };
+    record = true;
+  } else {
+    e.wins++;
+    if (elo > e.elo) {
+      e.elo = elo;
+      e.date = Date.now();
+      record = true;
+    }
+  }
+  write(K_BEATEN, m);
+  return record;
 }
 
 export function botRecord(botId: string) {

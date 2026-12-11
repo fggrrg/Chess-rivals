@@ -4,7 +4,7 @@
 import { describe, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { NodeEngine } from './nodeEngine';
-import { chooseMove } from '../src/bots/brain';
+import { chooseMove, mirrorUci } from '../src/bots/brain';
 import { getBot, type BotPersonality } from '../src/bots/personalities';
 import { winProb } from '../src/engine/score';
 import type { Engine } from '../src/engine/stockfish';
@@ -18,14 +18,20 @@ async function playGame(white: [BotPersonality, number], black: [BotPersonality,
   const judge = new NodeEngine();
   const c = new Chess();
   const san: string[] = [];
-  const stats = { w: { caps: 0, checks: 0, sacs: 0, castled: false, kingMoves: 0, pawnMoves: 0, queenTradePly: -1, errors: 0 }, b: { caps: 0, checks: 0, sacs: 0, castled: false, kingMoves: 0, pawnMoves: 0, queenTradePly: -1, errors: 0 } };
+  const mk = () => ({ caps: 0, checks: 0, sacs: 0, castled: false, kingMoves: 0, pawnMoves: 0, queenTradePly: -1, errors: 0, mirrors: 0, trades: 0 });
+  const stats = { w: mk(), b: mk() };
+  const uciHist: string[] = [];
   while (!c.isGameOver() && san.length < maxPlies) {
     const side = c.turn();
     const [bot, elo] = side === 'w' ? white : black;
-    const d = await chooseMove(eng, c.fen(), san, bot, elo);
+    const last = uciHist[uciHist.length - 1] ?? null;
+    const d = await chooseMove(eng, c.fen(), san, bot, elo, { lastOpponentUci: last });
     const m = c.move({ from: d.uci.slice(0, 2), to: d.uci.slice(2, 4), promotion: d.uci[4] || undefined });
     san.push(m.san);
+    uciHist.push(d.uci);
     const s = stats[side];
+    if (last && d.uci === mirrorUci(last)) s.mirrors++;
+    if ((d.features.trade ?? 0) > 0) s.trades++;
     if (m.captured) s.caps++;
     if (m.san.includes('+')) s.checks++;
     if ((d.features.sacrifice ?? 0) >= 0.6) s.sacs++;
@@ -70,20 +76,21 @@ describe.skipIf(!mode)('simulation', () => {
         const bot = getBot(process.env.SIM_BOT ?? 'blaze');
         const elo = parseInt(process.env.SIM_ELO ?? '1500', 10);
         const opp = getBot('alex');
-        const agg = { caps: 0, checks: 0, sacs: 0, castled: 0, kingMoves: 0, pawnMoves: 0, plies: 0, score: 0, errors: 0, moves: 0 };
+        const agg = { caps: 0, checks: 0, sacs: 0, castled: 0, kingMoves: 0, pawnMoves: 0, plies: 0, score: 0, errors: 0, moves: 0, mirrors: 0, trades: 0 };
         for (let i = 0; i < games; i++) {
           const botWhite = i % 2 === 0;
           const g = await playGame(botWhite ? [bot, elo] : [opp, elo], botWhite ? [opp, elo] : [bot, elo], 80);
           const s = g.stats[botWhite ? 'w' : 'b'];
           agg.caps += s.caps; agg.checks += s.checks; agg.sacs += s.sacs; agg.castled += s.castled ? 1 : 0;
           agg.kingMoves += s.kingMoves; agg.pawnMoves += s.pawnMoves; agg.plies += g.plies; agg.errors += s.errors;
+          agg.mirrors += s.mirrors; agg.trades += s.trades;
           agg.moves += Math.ceil(g.plies / 2);
           agg.score += g.result === '1/2' ? 0.5 : (g.result === '1-0') === botWhite ? 1 : 0;
           log(`${bot.name} ${botWhite ? 'W' : 'B'}: ${g.result} ${g.san.slice(0, 16).join(' ')}`);
         }
         const per = (x: number) => (x / agg.moves).toFixed(3);
         log(
-          `STYLE ${bot.name}@${elo}: score ${agg.score}/${games} | per move: caps ${per(agg.caps)} checks ${per(agg.checks)} sacs ${per(agg.sacs)} king ${per(agg.kingMoves)} pawns ${per(agg.pawnMoves)} errors ${per(agg.errors)} | castled ${agg.castled}/${games} | avg plies ${(agg.plies / games).toFixed(0)}`,
+          `STYLE ${bot.name}@${elo}: score ${agg.score}/${games} | per move: caps ${per(agg.caps)} checks ${per(agg.checks)} sacs ${per(agg.sacs)} king ${per(agg.kingMoves)} pawns ${per(agg.pawnMoves)} trades ${per(agg.trades)} mirrors ${per(agg.mirrors)} errors ${per(agg.errors)} | castled ${agg.castled}/${games} | avg plies ${(agg.plies / games).toFixed(0)}`,
         );
       }
     },

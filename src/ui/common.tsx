@@ -85,6 +85,7 @@ export function Icon({ name, size = 22 }: { name: string; size?: number }) {
     cpu: 'M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2M7 5h10v14H7z',
     x: 'M6 6l12 12M18 6L6 18',
     copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+    download: 'M12 3v12M7 10l5 5 5-5M4 21h16',
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',
   };
   return (

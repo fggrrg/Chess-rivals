@@ -49,6 +49,7 @@ export class NodeEngine {
         if (opts.depth) parts.push('depth', String(opts.depth));
         if (opts.movetime) parts.push('movetime', String(opts.movetime));
         if (parts.length === 1) parts.push('depth', '10');
+        if (opts.searchmoves?.length) parts.push('searchmoves', ...opts.searchmoves);
         this.sf!.processCommand(parts.join(' '));
       });
     const p = queue.then(run);

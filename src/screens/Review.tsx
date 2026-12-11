@@ -11,10 +11,12 @@ import { CancelledError, getAnalysisEngine, type PvLine } from '../engine/stockf
 import { formatScore, negate, winProb } from '../engine/score';
 import { deleteGame, getGame, saveGame, type GameRecord } from '../lib/storage';
 import { useSettings } from '../lib/settings';
-import { toPgn } from '../lib/pgn';
-import { copyText, shareText, tap } from '../lib/platform';
+import { exportFileName, toPgn } from '../lib/pgn';
+import { copyText, saveTextFile, shareText, tap } from '../lib/platform';
+import { BrilliantBurst } from '../ui/Brilliant';
 import { play } from '../lib/sound';
-import { getBot } from '../bots/personalities';
+import { botForGame } from '../bots/custom';
+import type { BotPersonality } from '../bots/personalities';
 import { openingName } from '../bots/openings';
 import { EvalBar, EvalGraph } from '../ui/EvalViews';
 
@@ -46,6 +48,8 @@ export function ReviewScreen({ nav, id, autostart, scratch }: { nav: Nav; id: st
   const [flipped, setFlipped] = useState(false);
   const [menu, setMenu] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [burst, setBurst] = useState<{ square: string; id: number } | null>(null);
+  const [howTo, setHowTo] = useState(false);
   const cancelled = useRef(false);
   const moveListRef = useRef<HTMLDivElement>(null);
   const isScratch = !!scratch;
@@ -137,6 +141,16 @@ export function ReviewScreen({ nav, id, autostart, scratch }: { nav: Nav; id: st
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  // celebrate brilliant moves when you step onto them
+  useEffect(() => {
+    const m = !variation && analysis && ply > 0 ? analysis.moves[ply - 1] : null;
+    if (m?.cls === 'brilliant') {
+      setBurst({ square: m.uci.slice(2, 4), id: Date.now() });
+      play('brilliant');
+      tap(true);
+    } else setBurst(null);
+  }, [ply, !!analysis]);
 
   useEffect(() => {
     const el = moveListRef.current?.querySelector('.current') as HTMLElement | null;
@@ -231,8 +245,18 @@ export function ReviewScreen({ nav, id, autostart, scratch }: { nav: Nav; id: st
   const terminal = posNow?.terminal;
 
   const orientation = ((rec.playerColor ?? 'w') === 'w') !== flipped ? 'white' : 'black';
-  const bot = rec.botId ? getBot(rec.botId) : null;
+  const bot = botForGame(rec);
 
+  const saveTxt = async () => {
+    setMenu(false);
+    showToast(await saveTextFile(exportFileName(rec), toPgn(rec) + '\n'));
+  };
+  const copyForChessCom = async () => {
+    setMenu(false);
+    const ok = await copyText(toPgn(rec));
+    if (ok) setHowTo(true);
+    else showToast('Copy failed');
+  };
   const exportPgn = async () => {
     setMenu(false);
     await shareText('Export PGN', toPgn(rec), `chess-rivals-${rec.id}.pgn`);
@@ -280,6 +304,7 @@ export function ReviewScreen({ nav, id, autostart, scratch }: { nav: Nav; id: st
           showLegal={settings.showLegal}
           autoQueen={settings.autoQueen}
           onMove={onBoardMove}
+          overlay={burst ? <BrilliantBurst key={burst.id} square={burst.square} orientation={orientation} onDone={() => setBurst(null)} /> : null}
         />
       </div>
 
@@ -364,6 +389,16 @@ export function ReviewScreen({ nav, id, autostart, scratch }: { nav: Nav; id: st
           <div class="sheet-handle" />
           <div class="menu-list">
             {n > 0 && (
+              <button onClick={copyForChessCom}>
+                <Icon name="copy" /> Copy for chess.com
+              </button>
+            )}
+            {n > 0 && (
+              <button onClick={saveTxt}>
+                <Icon name="download" /> Save game as .txt
+              </button>
+            )}
+            {n > 0 && (
               <button onClick={exportPgn}>
                 <Icon name="share" /> Share / export PGN
               </button>
@@ -386,6 +421,26 @@ export function ReviewScreen({ nav, id, autostart, scratch }: { nav: Nav; id: st
                 <Icon name="trash" /> Delete game
               </button>
             )}
+          </div>
+        </Modal>
+      )}
+      {howTo && (
+        <Modal onClose={() => setHowTo(false)}>
+          <h3>Copied! Now paste it into chess.com</h3>
+          <ol class="howto">
+            <li>
+              Open <strong>chess.com/analysis</strong> in your browser (or in the app: <em>More → Analysis</em>).
+            </li>
+            <li>
+              Tap <strong>Load PGN / FEN</strong> (on the website: the <em>“Paste PGN or FEN”</em> box).
+            </li>
+            <li>Paste and confirm. You can then run chess.com's own Game Review on it.</li>
+          </ol>
+          <p class="muted small">The text is standard PGN, so it also works on lichess.org/paste and in any chess program.</p>
+          <div class="modal-actions">
+            <button class="btn primary" onClick={() => setHowTo(false)}>
+              Got it
+            </button>
           </div>
         </Modal>
       )}
@@ -537,7 +592,7 @@ function MoveList({ rec, analysis, ply, onSelect, listRef }: { rec: GameRecord; 
   );
 }
 
-function Summary({ rec, analysis, botAvatar }: { rec: GameRecord; analysis: GameAnalysis; botAvatar: ReturnType<typeof getBot> | null }) {
+function Summary({ rec, analysis, botAvatar }: { rec: GameRecord; analysis: GameAnalysis; botAvatar: BotPersonality | null }) {
   const sideHead = (color: 'w' | 'b') => {
     const name = color === 'w' ? rec.white : rec.black;
     const isBot = botAvatar && rec.playerColor !== color;
