@@ -11,3 +11,4 @@ android/app/src/main/assets/public/
 android/capacitor-cordova-android-plugins/
 android/.idea/
 sim*.log
+__pycache__/
