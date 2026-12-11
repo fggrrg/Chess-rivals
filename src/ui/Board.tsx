@@ -59,7 +59,9 @@ export function Board(props: BoardProps) {
       lastMove: (p.lastMove ?? undefined) as Key[] | undefined,
       check: chess.inCheck() ? turn : false,
       coordinates: p.coordinates ?? true,
-      viewOnly: !p.movableColor,
+      // viewOnly is only read when chessground binds its events, so a board that
+      // starts view-only would never become playable; movable.color guards input instead
+      viewOnly: false,
       movable: {
         free: false,
         color: canMove ? turn : undefined,

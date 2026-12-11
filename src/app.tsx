@@ -7,6 +7,7 @@ import { AnalyzeScreen } from './screens/Analyze';
 import { SettingsScreen } from './screens/Settings';
 import { LadderScreen } from './screens/Ladder';
 import { GauntletScreen } from './screens/Gauntlet';
+import { PuzzlesHome, PuzzleScreen } from './screens/Puzzles';
 import { Icon } from './ui/common';
 import { onBackButton } from './lib/platform';
 import type { GameRecord } from './lib/storage';
@@ -19,7 +20,9 @@ export type Route =
   | { name: 'analyze' }
   | { name: 'settings' }
   | { name: 'ladder' }
-  | { name: 'gauntlet' };
+  | { name: 'gauntlet' }
+  | { name: 'puzzles' }
+  | { name: 'puzzle'; mode: 'rated' | 'climb' };
 
 export type Nav = {
   go: (r: Route) => void;
@@ -30,6 +33,7 @@ export type Nav = {
 
 const TABS: { name: Route['name']; label: string; icon: string }[] = [
   { name: 'home', label: 'Play', icon: 'play' },
+  { name: 'puzzles', label: 'Puzzles', icon: 'puzzle' },
   { name: 'games', label: 'Games', icon: 'list' },
   { name: 'analyze', label: 'Analyze', icon: 'chart' },
   { name: 'settings', label: 'Settings', icon: 'gear' },
@@ -89,6 +93,8 @@ export function App() {
         {route.name === 'settings' && <SettingsScreen />}
         {route.name === 'ladder' && <LadderScreen nav={nav} />}
         {route.name === 'gauntlet' && <GauntletScreen nav={nav} />}
+        {route.name === 'puzzles' && <PuzzlesHome nav={nav} />}
+        {route.name === 'puzzle' && <PuzzleScreen key={route.mode} nav={nav} mode={route.mode} />}
       </main>
       {showTabs && (
         <nav class="tabbar">

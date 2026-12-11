@@ -29,6 +29,7 @@ Alles läuft auf dem Handy, ohne Internet. Die Engine ist Stockfish 19 (Lite, We
 - **Besiegt-Anzeige**: Jede Bot-Karte zeigt, ob du den Bot schon geschlagen hast und bei welcher Elo zuletzt dein Rekord lag (auch als 🏆-Markierung am Slider).
 - **Rivals Tower (Story-Modus)**: 20 Etagen in 5 Kapiteln, von Coach Mila (400) bis Unit-7 (2800), mit kleiner Story und bis zu 3 Sternen pro Etage.
 - **Gauntlet (Roguelike)**: zufällige Gegner, die nach jedem Sieg 100 Elo stärker werden. Du hast 3 Leben, und nach jedem Sieg wählst du einen von 3 Boni (Extraleben, Hinweise, Zurücknahme, Weiß, schwächerer Gegner, Gegner selbst wählen). Hinweise und Zurücknahmen kosten Tokens. Pro Schwierigkeitsgrad wird ein Rekord gespeichert.
+- **Taktikaufgaben**: NNN Puzzles von RLOW bis RHIGH, offline in der App. Im Modus **Rated** passt sich die Schwierigkeit an dein Puzzle-Rating an (Start bei 800): Wer löst, bekommt schwerere Aufgaben. Im Modus **Puzzle Climb** wird jede Aufgabe etwas schwerer als die vorige, und ein Fehler beendet den Lauf. Es gibt Hinweis, Lösung und „Analyze“ für jede Aufgabe.
 - **Brilliant-Animation**: Ein brillantes Opfer wird schon während der Partie erkannt und gefeiert, ebenso im Review.
 - **Export als .txt**: „Copy for chess.com“ kopiert die Partie als PGN, inklusive Anleitung zum Einfügen auf chess.com/analysis. „Save game as .txt“ speichert sie unter Documents/ChessRivals. Alle Partien lassen sich auf einmal exportieren (Settings).
 - **Partien werden automatisch gespeichert.** Du kannst sie nachspielen, als PGN exportieren und teilen. Eine unfertige Partie lässt sich fortsetzen.
@@ -45,6 +46,20 @@ Alles läuft auf dem Handy, ohne Internet. Die Engine ist Stockfish 19 (Lite, We
 4. **Elo-Kalibrierung**: Die Elo-Einstellung bestimmt Suchtiefe, Zufälligkeit, die maximal erlaubte „Verschlechterung“ und die Fehlerrate. Schwache Bots stellen Figuren ein. Starke Bots machen nur subtile Ungenauigkeiten.
 
 Die Elo ist an menschliche Online-Ratings angelehnt, aber nur grob geeicht. In Bot-gegen-Bot-Tests gewinnt ein 600 Punkte stärkerer Bot 90 bis 100 % der Partien.
+
+## Wie die Taktikaufgaben entstehen
+
+Die Puzzles sind selbst erzeugt (`scripts/gen_puzzles.py`, mit Stockfish und python-chess). Eine fremde Datenbank wird nicht verwendet.
+
+1. Stockfish spielt Partien gegen sich selbst. Dabei werden gezielt **Fallen-Züge** eingebaut: Züge, die bei geringer Suchtiefe gut aussehen, bei Tiefe 10 aber verlieren.
+2. Nach so einem Fehler wird geprüft, ob es **genau einen gewinnenden Zug** gibt. Die Lösung wird verlängert, solange die Antwort eindeutig bleibt, und endet, sobald das Material eingesammelt oder Matt gesetzt ist.
+3. Die **Schwierigkeit** ergibt sich daraus, ab welcher Suchtiefe Stockfish die Lösung findet, wie lang sie ist und ob sie einen ruhigen Zug oder ein Opfer verlangt.
+4. `scripts/build_puzzles.py` entfernt Duplikate, prüft jede Zugfolge auf Legalität und schreibt `public/puzzles.json`.
+
+```bash
+python3 scripts/gen_puzzles.py out.jsonl 60 4     # 60 Minuten, 4 Prozesse
+python3 scripts/build_puzzles.py public/puzzles.json out.jsonl
+```
 
 ## Zugbewertung
 
